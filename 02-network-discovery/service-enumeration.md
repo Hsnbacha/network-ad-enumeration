@@ -1,174 +1,158 @@
-# Service Enumeration
+# Network Service Enumeration
 
 ## 1. Overview
 
-Service enumeration is the process of identifying and analysing services running on discovered hosts.
+Service enumeration is the process of identifying network services running on discovered hosts, determining their versions and configurations, and understanding their potential security implications.
 
-After identifying active devices and open ports, the next step is to understand what services are exposed, which versions are running, and whether their configurations introduce potential security risks.
+Finding an open port is only the first step. The objective is to understand:
 
-In an Active Directory environment, particular attention should be given to DNS, SMB, LDAP, Kerberos and RPC.
+- Which service is listening?
+- Which software or protocol is being used?
+- Can the service be accessed without authentication?
+- Is encryption supported and correctly configured?
+- Is the service unnecessarily exposed?
+- Does the configuration create security risks?
 
-## 2. Objectives
+All scanning and enumeration must remain within the approved assessment scope.
 
-- Identify services running on discovered hosts.
-- Determine service names and versions.
-- Understand the purpose of commonly exposed ports.
-- Identify systems potentially providing Active Directory services.
-- Record services that require further security assessment.
+## 2. Common Network Ports
 
-## 3. Common Network Services
-
-The following table highlights services frequently encountered during internal network assessments.
-
-| Port | Protocol | Service | Purpose |
-|---|---|---|---|
-| 53 | TCP/UDP | DNS | Name resolution |
-| 88 | TCP/UDP | Kerberos | Authentication |
-| 135 | TCP | MSRPC | Remote procedure calls |
-| 139 | TCP | NetBIOS | Legacy Windows networking |
-| 389 | TCP/UDP | LDAP | Directory services |
-| 445 | TCP | SMB | Windows file sharing |
-| 464 | TCP/UDP | Kerberos password change | Password operations |
-| 636 | TCP | LDAPS | LDAP over TLS |
-| 3268 | TCP | Global Catalog | Active Directory queries |
-| 3269 | TCP | Global Catalog over TLS | Secure directory queries |
-| 3389 | TCP | RDP | Remote desktop |
-| 5985 | TCP | WinRM | Windows remote management |
-| 5986 | TCP | WinRM over TLS | Secure remote management |
-
-Port numbers alone do not prove which application is running. Validate services through further inspection.
-
-## 4. Nmap Service Detection
-
-Nmap can attempt to identify the services and versions associated with open ports.
-
-### Basic service detection
-
-```bash
-sudo nmap -sV 192.168.1.20
-```
-
-The `-sV` option enables service and version detection.
-
-### Scan selected ports
-
-```bash
-sudo nmap -sV -p 53,88,135,389,445,636 192.168.1.20
-```
-
-This focuses the scan on selected ports commonly associated with Windows and Active Directory infrastructure.
-
-### Save scan results
-
-```bash
-sudo nmap -sV -p 53,88,135,389,445,636 \
--oN service-enumeration.txt 192.168.1.20
-```
-
-Saving results makes it easier to compare findings and document an assessment.
-
-## 5. Understanding Important Services
-
-### 5.1 DNS
-
-DNS translates domain names into IP addresses.
-
-In Active Directory environments, DNS is important for locating domain controllers and other domain services.
-
-Questions to investigate:
-
-- Which DNS servers are configured?
-- Does the host resolve the expected domain?
-- Are domain-related DNS records available?
-- Is DNS configuration consistent across systems?
-
-### 5.2 SMB
-
-Server Message Block (SMB) is commonly used for Windows file sharing and other network communication.
-
-During an assessment, investigate:
-
-- Whether SMB is exposed unnecessarily.
-- Whether SMB signing is enabled.
-- Whether anonymous access is permitted.
-- Whether accessible shares contain sensitive information.
-
-### 5.3 LDAP
-
-Lightweight Directory Access Protocol (LDAP) allows clients to query and interact with directory services.
-
-In Active Directory, LDAP can expose information about users, groups, computers and directory structure, depending on permissions.
-
-Investigate:
-
-- LDAP availability.
-- Whether LDAP communication is protected.
-- Whether anonymous directory queries are permitted.
-- Whether access controls are appropriately configured.
-
-### 5.4 Kerberos
-
-Kerberos is an authentication protocol used by Active Directory.
-
-It commonly operates on port 88 and supports authentication between users, services and domain infrastructure.
-
-During enumeration, identify systems exposing Kerberos and establish whether they are likely to be domain controllers or other domain-related systems.
-
-## 6. Interpreting Findings
-
-An open port should be treated as an observation, not automatically as a vulnerability.
-
-For example:
-
-| Observation | Possible implication | Further investigation |
+| Port | Protocol / Service | Purpose |
 |---|---|---|
-| SMB exposed | Windows file-sharing service available | Review signing and share permissions |
-| LDAP exposed | Directory service available | Review access controls and transport security |
-| Kerberos exposed | Authentication service available | Validate host role and configuration |
-| RDP exposed | Remote desktop available | Review access restrictions and MFA |
-| DNS exposed | DNS service available | Review records and configuration |
+| 21 | FTP | File transfer |
+| 22 | SSH | Secure remote administration |
+| 25 | SMTP | Email transmission |
+| 53 | DNS | Domain name resolution |
+| 80 | HTTP | Web traffic |
+| 110 | POP3 | Email retrieval |
+| 111 | RPCbind | RPC service discovery |
+| 123 | NTP | Time synchronisation |
+| 135 | MSRPC | Microsoft RPC endpoint mapper |
+| 139 | NetBIOS | Legacy Windows networking |
+| 143 | IMAP | Email retrieval |
+| 161/162 | SNMP | Network monitoring and management |
+| 389 | LDAP | Directory services |
+| 443 | HTTPS | Encrypted web traffic |
+| 445 | SMB | Windows file and printer sharing |
+| 464 | Kerberos password change | Kerberos password operations |
+| 465 | SMTPS | SMTP over implicit TLS |
+| 514 | Syslog | System logging |
+| 587 | SMTP submission | Email submission |
+| 636 | LDAPS | LDAP over TLS |
+| 993 | IMAPS | IMAP over TLS |
+| 995 | POP3S | POP3 over TLS |
+| 1433 | MSSQL | Microsoft SQL Server |
+| 1521 | Oracle TNS | Oracle database listener |
+| 2049 | NFS | Network File System |
+| 3306 | MySQL | MySQL database |
+| 3389 | RDP | Remote Desktop Protocol |
+| 5432 | PostgreSQL | PostgreSQL database |
+| 5900 | VNC | Remote desktop |
+| 5985 | WinRM | Windows Remote Management over HTTP |
+| 5986 | WinRM | Windows Remote Management over HTTPS |
+| 623 | IPMI | Intelligent Platform Management Interface |
 
-## 7. Documentation Template
+Port numbers are conventions, not proof of the service running. Services can use non-standard ports.
 
-Use this table when recording your own lab findings.
+## 3. Initial Service Discovery
 
-| Host | Port | Service | Version | Observation |
-|---|---:|---|---|---|
-| 192.168.1.10 | 445 | SMB | To be identified | Requires further review |
-| 192.168.1.20 | 389 | LDAP | To be identified | Requires further review |
-| 192.168.1.20 | 88 | Kerberos | To be identified | Possible AD infrastructure |
+Start by identifying open ports on an authorised target.
 
-Replace the example entries with actual results from your authorised lab.
+```bash
+nmap -sV -sC -oA service-scan <TARGET>
+```
 
-## 8. Security Recommendations
+Options:
 
-- Restrict unnecessary network services.
-- Apply security updates to exposed services.
-- Enforce appropriate SMB security settings.
-- Protect LDAP communication using appropriate secure configurations.
-- Restrict administrative interfaces to authorised networks.
-- Monitor authentication and directory-service activity.
-- Document service exposure and associated risks.
+- `-sV`: attempts to identify service versions.
+- `-sC`: runs Nmap's default scripts.
+- `-oA`: saves output in normal, XML and grepable formats.
 
-## 9. Next Step
+To check selected ports:
 
-The next section will focus specifically on **SMB Enumeration**, including:
+```bash
+nmap -sV -p 22,53,80,443,445,3389 <TARGET>
+```
 
-- SMB protocol fundamentals.
-- Share discovery.
-- Anonymous access testing.
-- User and share information.
-- SMB security configuration.
-- Common security weaknesses and remediation.
+To scan all TCP ports within an approved lab:
 
-## References
+```bash
+nmap -p- -T3 <TARGET>
+```
 
-- [Nmap Service and Version Detection](https://nmap.org/book/man-version-detection.html)
-- [Microsoft SMB Documentation](https://learn.microsoft.com/en-us/windows-server/storage/file-server/smb-overview)
-- [Microsoft LDAP Documentation](https://learn.microsoft.com/en-us/windows/win32/adsi/ldap-adsi-provider)
-- [Microsoft Kerberos Authentication Overview](https://learn.microsoft.com/en-us/windows-server/security/kerberos/kerberos-authentication-overview)
+A full port scan can generate substantial traffic. Use an appropriate scan rate and follow the engagement rules.
+
+## 4. Service-Specific Enumeration
+
+After identifying a service, investigate it using tools appropriate to that protocol.
+
+| Service | Useful tools or checks |
+|---|---|
+| DNS | `dig`, `nslookup`, Nmap DNS scripts |
+| FTP | FTP client, Nmap service scripts |
+| SSH | SSH client, version and configuration review |
+| SMTP | `nc`, `openssl s_client` |
+| SNMP | `snmpwalk`, `snmpget` |
+| SMB | `smbclient`, Nmap SMB scripts |
+| LDAP | `ldapsearch`, `ldp.exe` |
+| NFS | `showmount`, `rpcinfo` |
+| RDP | RDP client, Nmap scripts |
+| WinRM | PowerShell, approved WinRM configuration checks |
+| MySQL | MySQL client |
+| MSSQL | SQL Server client and configuration review |
+| Oracle | Oracle client and listener configuration review |
+| IPMI | Approved IPMI management tools |
+
+Tool availability and behaviour depend on the operating system and installed packages.
+
+## 5. What to Record
+
+For each discovered service, document:
+
+- Target hostname and IP address.
+- Port and transport protocol.
+- Service identification.
+- Version information, where available.
+- Authentication requirements.
+- Encryption and signing configuration.
+- Exposure and access restrictions.
+- Relevant security observations.
+- Evidence and recommended remediation.
+
+Do not assume that an outdated-looking version is vulnerable without validating the actual product, build, configuration and applicable security advisories.
+
+## 6. Common Security Findings
+
+Potential findings include:
+
+- Unnecessary services exposed to untrusted networks.
+- Unsupported or outdated software.
+- Anonymous or guest access.
+- Weak authentication configuration.
+- Unencrypted management traffic.
+- Insecure protocol versions.
+- Excessive database exposure.
+- Default or overly permissive configurations.
+- Management interfaces reachable from inappropriate network segments.
+
+## 7. Recommended Defensive Controls
+
+- Restrict service exposure using firewalls and network segmentation.
+- Disable services that are not required.
+- Keep software and firmware supported and patched.
+- Require strong authentication.
+- Use TLS or other appropriate encryption.
+- Restrict administrative interfaces to trusted management networks.
+- Monitor authentication failures and unusual service access.
+- Review configurations regularly.
+
+## 8. References
+
+- [Nmap Reference Guide](https://nmap.org/book/man.html)
+- [IANA Service Name and Port Number Registry](https://www.iana.org/assignments/service-names-port-numbers/service-names-port-numbers.xhtml)
+- [CIS Benchmarks](https://www.cisecurity.org/cis-benchmarks)
+- [OWASP Web Security Testing Guide](https://owasp.org/www-project-web-security-testing-guide/)
 
 ---
 
-**Author:** Hassan Bacha  
-**Purpose:** Educational documentation and authorised security assessments only.
+**Scope reminder:** Examples in this repository are intended for systems you own or are explicitly authorised to assess.
