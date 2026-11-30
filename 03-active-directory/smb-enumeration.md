@@ -1,201 +1,230 @@
-# SMB Enumeration
+# SMB Enumeration and Security Assessment
 
 ## 1. Overview
 
-Server Message Block (SMB) is a network protocol commonly used in Windows environments for file sharing, printer sharing, and communication with network resources.
+Server Message Block (SMB) is a network protocol used for file sharing, printer sharing and communication between systems.
 
-SMB is particularly relevant during an internal security assessment because incorrectly configured shares or weak access controls can expose sensitive organisational information.
+SMB is commonly found in Windows environments and is an important component of many Active Directory networks.
 
-Common SMB ports:
+Common ports:
 
-| Port | Service | Description |
-|---|---|---|
-| TCP 445 | SMB | Direct-hosted SMB |
-| TCP 139 | NetBIOS Session Service | Legacy SMB communication over NetBIOS |
+| Port | Purpose |
+|---|---|
+| TCP 445 | Direct-hosted SMB |
+| TCP 139 | SMB over NetBIOS session service |
 
-SMB versions include SMB 1.0, SMB 2.x, and SMB 3.x. SMB 1.0 is deprecated and should generally be disabled where it is not required.
+During an authorised assessment, SMB enumeration helps identify:
 
-## 2. Assessment Objectives
+- Supported SMB dialects.
+- Accessible shares.
+- Authentication requirements.
+- Share permissions.
+- SMB signing configuration.
+- SMB encryption support.
+- Legacy protocol usage.
+- Unnecessary network exposure.
 
-During an authorised SMB assessment, the objectives are to:
+## 2. Identify SMB Services
 
-- Identify hosts exposing SMB services.
-- Determine supported SMB protocol versions.
-- Review SMB security configuration.
-- Identify available network shares.
-- Check whether guest or anonymous access is permitted.
-- Review share and file-system permissions.
-- Identify unnecessary exposure and excessive privileges.
-- Document findings and recommend remediation.
-
-## 3. Identify SMB Services
-
-Nmap can identify systems exposing SMB and collect information about their configuration.
+Use Nmap to identify SMB on a target.
 
 ```bash
-nmap -p 139,445 <TARGET>
+nmap -p 139,445 -sV <TARGET>
 ```
 
-For service identification:
+Run selected SMB security scripts:
 
 ```bash
-nmap -sV -p 139,445 <TARGET>
+nmap -p 445 \
+--script smb-protocols,smb-security-mode,smb2-security-mode \
+<TARGET>
 ```
 
-Useful SMB-related Nmap scripts include:
+These checks can help identify supported protocol versions and aspects of SMB security configuration.
 
-```bash
-nmap -p 445 --script smb-protocols <TARGET>
-```
+The results should be interpreted in the context of the server and client configuration. A scan result alone does not establish the complete security posture.
 
-```bash
-nmap -p 445 --script smb-security-mode,smb2-security-mode <TARGET>
-```
+## 3. Identify Available Shares
 
-These checks can help identify supported SMB dialects and security characteristics.
-
-**Assessment note:** An open SMB port does not, by itself, prove that a host is vulnerable or that it is a domain controller. Confirm the host's role using additional evidence.
-
-## 4. Review SMB Shares
-
-SMB shares provide network access to files and resources. Their security depends on both share-level permissions and the underlying file-system permissions.
-
-### 4.1 Check for anonymous share listing
-
-In a controlled lab where this check is in scope:
+In an authorised lab, check whether the server allows unauthenticated share listing:
 
 ```bash
 smbclient -L //<TARGET> -N
 ```
 
-The `-L` option requests a share listing, while `-N` attempts the connection without prompting for a password.
+The `-N` option attempts the connection without prompting for a password.
 
-Record whether the server permits or denies the request.
-
-Anonymous access should not be assumed to be available simply because SMB is exposed.
-
-### 4.2 Authenticated share listing
-
-Where you have been provided with an authorised test account:
+If authentication is required, use an approved test account:
 
 ```bash
 smbclient -L //<TARGET> -U '<DOMAIN>/<USERNAME>'
 ```
 
-Enter the password when prompted. Avoid placing passwords directly in shell commands or saved command history.
-
-### 4.3 Connect to an authorised share
+Connect to an authorised share:
 
 ```bash
 smbclient //<TARGET>/<SHARE> -U '<DOMAIN>/<USERNAME>'
 ```
 
-Use this only to validate access to a share that is explicitly within the assessment scope. Do not access, copy, or disclose unrelated data.
+Do not access, copy or modify files unless the assessment explicitly permits it.
 
-## 5. Security Configuration Checks
+## 4. Review Share Permissions
 
-The following areas are important when reviewing SMB security.
+For every accessible share, assess:
 
-| Area | What to assess | Security concern |
-|---|---|---|
-| SMBv1 | Whether the legacy protocol is enabled | Outdated protocol exposure |
-| SMB signing | Whether signing is required | Increased risk from certain relay and tampering scenarios when other conditions are present |
-| Guest access | Whether unauthenticated or guest access is allowed | Unauthorised resource access |
-| Share permissions | Which users and groups can access shares | Excessive access |
-| File-system permissions | Whether access is appropriately restricted | Exposure of sensitive files |
-| SMB encryption | Whether encryption is supported and appropriately configured | Data confidentiality on the network |
+- Whether access is anonymous, guest or authenticated.
+- Which users and groups have access.
+- Whether read and write permissions are appropriate.
+- Whether sensitive information is stored in the share.
+- Whether permissions are inherited correctly.
+- Whether access is broader than required.
 
-SMB signing and SMB encryption are different security controls. Signing helps protect message integrity and authenticity; encryption protects the confidentiality of SMB traffic.
+A share being visible does not automatically mean its contents are accessible.
 
-## 6. Documenting Results
+Likewise, successful access to a share does not establish that a user has administrative privileges on the server.
 
-A useful assessment should record evidence rather than simply listing commands.
+## 5. SMB Signing
 
-Example assessment table — illustrative values only:
+SMB signing provides message integrity and helps protect SMB communications against tampering and certain relay scenarios.
 
-| Host | Port | Observation | Assessment |
-|---|---:|---|---|
-| 192.0.2.10 | 445 | SMB service detected | Review protocol configuration |
-| 192.0.2.11 | 445 | Anonymous listing denied | Positive access-control observation |
-| 192.0.2.12 | 445 | SMBv1 detected | Investigate and plan removal |
+It is important to distinguish between:
 
-Use reserved documentation addresses or anonymised lab addresses in public write-ups. Never publish client IP addresses, usernames, credentials, share contents, or confidential screenshots.
+- **Signing supported:** the implementation supports signing.
+- **Signing enabled:** signing is available or used in the connection.
+- **Signing required:** the configuration requires signing.
 
-## 7. Common Findings and Remediation
+These are not interchangeable.
 
-### Finding: SMBv1 enabled
+For Windows systems, check the client and server requirements separately.
 
-**Risk:** A legacy protocol may increase exposure to known security weaknesses.
+```powershell
+# Inbound SMB connections: server configuration
+Get-SmbServerConfiguration |
+    Select-Object RequireSecuritySignature
 
-**Recommendation:**
-- Disable SMBv1 where it is not required.
-- Confirm that dependent systems have been upgraded.
-- Monitor for legacy protocol use.
+# Outbound SMB connections: client configuration
+Get-SmbClientConfiguration |
+    Select-Object RequireSecuritySignature
+```
 
-### Finding: Unnecessary guest or anonymous access
+A `True` value indicates that signing is required for the relevant configuration.
 
-**Risk:** Unauthenticated users may be able to discover or access resources.
+### Important version differences
 
-**Recommendation:**
-- Disable guest access unless there is a documented business requirement.
-- Require authentication.
-- Review permissions on every exposed share.
+SMB signing defaults have changed in newer Windows releases. Windows 11 version 24H2 and Windows Server 2025 introduce stronger default requirements in relevant editions and configurations.
 
-### Finding: Excessive share permissions
+Do not report every server that does not require signing as automatically vulnerable. Assess the operating system, client/server direction, negotiated SMB dialect, actual connection behaviour and network exposure.
 
-**Risk:** Users may have access to information or resources beyond their job requirements.
+Reference:
 
-**Recommendation:**
-- Apply least-privilege access.
-- Review domain group membership.
-- Remove unnecessary write permissions.
-- Audit permissions regularly.
+[Microsoft – Control SMB Signing Behaviour](https://learn.microsoft.com/en-us/windows-server/storage/file-server/smb-signing)
 
-### Finding: SMB signing not required
+## 6. SMB Encryption
 
-**Risk:** Depending on the environment and other controls, the absence of required signing can increase exposure to SMB relay and message-tampering scenarios.
+SMB signing and SMB encryption provide different protections.
 
-**Recommendation:**
-- Assess compatibility and enforce SMB signing according to Microsoft's security guidance.
-- Review NTLM usage and other authentication protections.
-- Monitor authentication and SMB activity.
-
-## 8. Reporting Template
-
-Use this structure when documenting a finding:
-
-| Field | Description |
+| Feature | Main purpose |
 |---|---|
-| Finding | Short, descriptive title |
-| Affected asset | Anonymised host or asset identifier |
-| Evidence | Relevant command output or screenshot |
-| Risk | Potential business or technical impact |
-| Severity | Justified rating based on likelihood and impact |
-| Recommendation | Specific remediation steps |
-| Validation | How the remediation can be verified |
+| SMB signing | Integrity and protection against message tampering |
+| SMB encryption | Confidentiality of SMB data in transit |
 
-A good finding explains what was observed, why it matters, and how to fix it.
+SMB 3.x supports encryption. Whether it is enabled and required depends on the configuration and the share or connection.
 
-## 9. Practical Workflow
+For sensitive data, assess whether encryption is required for the relevant network paths.
 
-1. Confirm the authorised scope and target list.
-2. Identify systems exposing TCP 445 or TCP 139.
-3. Identify SMB versions and relevant security settings.
-4. Review share exposure using permitted access.
-5. Validate permissions with approved test accounts.
-6. Record evidence and assess business impact.
-7. Recommend remediation.
-8. Retest after changes have been applied.
+Reference:
 
-## 10. References
+[Microsoft – SMB Security Hardening](https://learn.microsoft.com/en-us/windows-server/storage/file-server/smb-security-hardening)
 
-- [Microsoft Learn — SMB overview](https://learn.microsoft.com/en-us/windows-server/storage/file-server/smb-overview)
-- [Microsoft Learn — SMB security](https://learn.microsoft.com/en-us/windows-server/storage/file-server/smb-security)
-- [Microsoft Learn — Manage SMB protocols](https://learn.microsoft.com/en-us/windows-server/storage/file-server/manage-smb-protocols)
-- [Nmap — SMB protocol detection script](https://nmap.org/nsedoc/scripts/smb-protocols.html)
-- [Nmap — SMB security mode script](https://nmap.org/nsedoc/scripts/smb-security-mode.html)
-- [Samba — smbclient documentation](https://www.samba.org/samba/docs/current/man-html/smbclient.1.html)
+## 7. SMBv1 and Legacy Protocols
+
+SMBv1 is a legacy protocol with known security weaknesses.
+
+During an assessment, determine whether SMBv1 is still enabled and whether business applications genuinely require it.
+
+On Windows, administrators can review SMB server configuration using:
+
+```powershell
+Get-SmbServerConfiguration |
+    Select-Object EnableSMB1Protocol, EnableSMB2Protocol
+```
+
+The exact available properties and behaviour depend on the Windows version.
+
+Where SMBv1 is unnecessary, disable it following a compatibility assessment.
+
+Reference:
+
+[Microsoft – Detect, Enable and Disable SMBv1, SMBv2 and SMBv3](https://learn.microsoft.com/en-us/windows-server/storage/file-server/troubleshoot/detect-enable-and-disable-smbv1-v2-v3)
+
+## 8. Common Security Findings
+
+### Anonymous or Guest Access
+
+Unauthenticated access may expose information to users who should not have access.
+
+**Risk:** Information disclosure or unauthorised file access.
+
+**Recommendation:** Disable unnecessary guest access and require appropriate authentication.
+
+### Excessive Share Permissions
+
+Users may have access to files or directories beyond their job requirements.
+
+**Risk:** Unauthorised access, modification or disclosure of business information.
+
+**Recommendation:** Apply least privilege and review share and NTFS permissions.
+
+### SMB Signing Not Required
+
+A server or client may permit SMB connections without requiring signing.
+
+**Risk:** Depending on the environment and other controls, this may increase exposure to certain adversary-in-the-middle and relay scenarios.
+
+**Recommendation:** Evaluate compatibility and require signing where appropriate.
+
+### SMBv1 Enabled
+
+Legacy SMBv1 may remain enabled for compatibility.
+
+**Risk:** Exposure to known weaknesses associated with the legacy protocol.
+
+**Recommendation:** Remove SMBv1 dependencies and disable the protocol where it is no longer required.
+
+## 9. Reporting SMB Findings
+
+A useful SMB finding should include:
+
+- Affected host and port.
+- SMB dialect and relevant configuration.
+- Evidence supporting the observation.
+- Whether the issue was confirmed or only indicated by a scan.
+- Business impact.
+- Risk rating and reasoning.
+- Recommended remediation.
+- Retest result.
+
+Avoid reporting a vulnerability solely because a port is open or a script returned a warning.
+
+## 10. Defensive Recommendations
+
+- Disable SMBv1 where it is not required.
+- Require SMB signing where appropriate.
+- Enable SMB encryption for sensitive data paths.
+- Disable unnecessary guest access.
+- Restrict TCP 445 to trusted network segments.
+- Review share and NTFS permissions.
+- Monitor unusual share access and authentication failures.
+- Keep Windows systems and SMB implementations updated.
+
+## 11. References
+
+- [Microsoft – Control SMB Signing Behaviour](https://learn.microsoft.com/en-us/windows-server/storage/file-server/smb-signing)
+- [Microsoft – SMB Security Hardening](https://learn.microsoft.com/en-us/windows-server/storage/file-server/smb-security-hardening)
+- [Microsoft – SMB Feature Descriptions](https://learn.microsoft.com/en-us/windows-server/storage/file-server/smb-feature-descriptions)
+- [Nmap SMB NSE Scripts](https://nmap.org/nsedoc/categories/safe.html)
+- [Samba Documentation](https://www.samba.org/samba/docs/)
 
 ---
 
-**Disclaimer:** All techniques in this document are intended for authorised security assessments and isolated lab environments. Do not enumerate or access systems without explicit permission.
+**Scope reminder:** Perform SMB enumeration only against systems you own or are explicitly authorised to assess. Do not access or extract files outside the agreed scope.
