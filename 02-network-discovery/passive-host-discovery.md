@@ -126,6 +126,41 @@ Example:
 
 These entries can help identify local network neighbours. An ARP cache is not a complete inventory: entries may be outdated, incomplete or absent for devices that have not recently communicated with the system.
 
+### 3.4 Broadcast Name Resolution Traffic
+
+Passive capture often reveals LLMNR, NBT-NS, and mDNS broadcast traffic
+on Windows networks — hosts asking the network to resolve a name DNS
+couldn't. This traffic doesn't require any action during passive
+discovery, but noting its presence here is useful: it confirms the
+technique covered in `04-network-attacks/responder.md` will have targets
+to work against later.
+
+```text
+llmnr || nbns || mdns
+```
+### 3.5 tshark — Command-Line Wireshark
+
+[tshark](https://www.wireshark.org/docs/man-pages/tshark.html) provides
+Wireshark's dissection capabilities from the command line, useful on
+systems without a GUI.
+
+```bash
+sudo tshark -i eth0 -Y "arp or dns or kerberos"
+```
+### 3.6 MAC Vendor Lookup
+
+Once MAC addresses are collected, identifying the hardware vendor (via
+the OUI, the first three octets) can hint at device type — a Dell OUI
+suggests a workstation or server, while certain OUIs point to network
+switches, VoIP phones, or printers.
+
+```bash
+# macchanger has a built-in OUI lookup
+macchanger -l | grep -i <OUI>
+```
+
+Or use an online lookup: [IEEE OUI Registry](https://standards-oui.ieee.org/oui/oui.txt)
+
 ## 4. What to Record
 
 During passive discovery, document relevant observations in a structured format.
@@ -174,12 +209,14 @@ The next topic will cover:
 - Nmap host discovery
 - Comparing passive and active results
 
-## References
+## Tools Reference
 
-- [Wireshark Documentation](https://www.wireshark.org/docs/)
-- [tcpdump Official Website](https://www.tcpdump.org/)
-- [Linux ip-neighbour Manual](https://man7.org/linux/man-pages/man8/ip-neighbour.8.html)
-
+| Tool | Purpose | Link |
+|---|---|---|
+| Wireshark | GUI-based traffic capture and protocol analysis | [Website](https://www.wireshark.org/) |
+| tcpdump | Command-line packet capture | [Website](https://www.tcpdump.org/) |
+| tshark | Command-line Wireshark with filter syntax | [Docs](https://www.wireshark.org/docs/man-pages/tshark.html) |
+| ip neigh / arp | Local ARP cache inspection | [Man page](https://man7.org/linux/man-pages/man8/ip-neighbour.8.html) |
 ---
 
 **Author:** Hassan Bacha  
