@@ -1,267 +1,247 @@
-# LDAP Enumeration
+# LDAP Enumeration and Security Assessment
 
 ## 1. Overview
 
-Lightweight Directory Access Protocol (LDAP) is used to access and manage directory information. In Microsoft Active Directory environments, LDAP allows systems and applications to query directory objects such as:
+Lightweight Directory Access Protocol (LDAP) is used to access and manage directory information.
 
-- Users
-- Groups
-- Computers
-- Organizational Units (OUs)
-- Service accounts
-- Group and directory attributes
+In Microsoft Active Directory environments, LDAP allows authorised clients and applications to query information about:
 
-LDAP enumeration helps an assessor understand the structure of an Active Directory environment and identify information that may be exposed through directory services.
+- Users.
+- Groups.
+- Computers.
+- Organizational Units (OUs).
+- Directory attributes.
+- Group membership.
+- Domain configuration.
 
-### Common LDAP ports
+Common ports:
 
-| Port | Service | Description |
-|---|---|---|
-| TCP 389 | LDAP | Standard LDAP |
-| TCP 636 | LDAPS | LDAP over TLS |
-| TCP 3268 | Global Catalog | Active Directory Global Catalog |
-| TCP 3269 | Global Catalog over TLS | Encrypted Global Catalog |
+| Port | Service |
+|---|---|
+| TCP 389 | LDAP |
+| TCP 636 | LDAPS |
+| TCP 3268 | Global Catalog |
+| TCP 3269 | Global Catalog over TLS |
 
-## 2. Assessment Objectives
+LDAP enumeration helps assess directory exposure, authentication requirements and configuration security.
 
-During an authorised assessment, LDAP enumeration can help identify:
+## 2. Important LDAP Concepts
 
-- Domain naming information.
-- Directory structure and naming contexts.
-- User and group objects.
-- Computer accounts.
-- Organizational Units.
-- Relevant account attributes.
-- Whether anonymous directory queries are permitted.
-- Whether directory access is appropriately restricted.
+| Term | Meaning |
+|---|---|
+| Distinguished Name (DN) | Full path identifying a directory object |
+| Common Name (CN) | Object's common name |
+| Domain Component (DC) | Part of the domain name |
+| Organizational Unit (OU) | Container used to organise directory objects |
+| Base DN | Starting point for an LDAP search |
+| Attribute | A property belonging to an object |
+| RootDSE | Information describing the directory server and its capabilities |
 
-The objective is to understand the available directory information without modifying objects or accessing information outside the approved scope.
+Example DN:
+
+```text
+CN=John Smith,OU=Users,DC=example,DC=com
+```
+
+Example Base DN:
+
+```text
+DC=example,DC=com
+```
+
+These are illustrative values, not real assessment data.
 
 ## 3. Identify LDAP Services
 
-Start by checking whether LDAP-related ports are exposed.
+Use Nmap to identify LDAP services:
 
 ```bash
 nmap -sV -p 389,636,3268,3269 <TARGET>
 ```
 
-Record the open ports and service information.
+This can help determine which LDAP-related ports are accessible and identify service information.
 
-An exposed LDAP port does not automatically indicate a security vulnerability. Access controls, encryption, authentication requirements, and directory configuration must also be assessed.
+An open LDAP port does not prove that anonymous directory access is permitted.
 
-## 4. Understand LDAP Naming
+## 4. Query RootDSE
 
-LDAP organises directory objects using a hierarchical naming structure.
+RootDSE provides information about the directory server.
 
-For example:
-
-```text
-DC=corp,DC=example,DC=com
-```
-
-This represents the domain:
-
-```text
-corp.example.com
-```
-
-Common LDAP terms:
-
-| Term | Meaning |
-|---|---|
-| DN | Distinguished Name; identifies an object in the directory |
-| CN | Common Name |
-| DC | Domain Component |
-| OU | Organizational Unit |
-| Base DN | Starting point for a directory search |
-| Attribute | Information associated with an object |
-| ObjectClass | Defines the type of directory object |
-
-Example Distinguished Name:
-
-```text
-CN=John Smith,OU=IT,DC=corp,DC=example,DC=com
-```
-
-This identifies an object named John Smith inside the IT organisational unit.
-
-## 5. LDAP Queries with ldapsearch
-
-`ldapsearch` is a command-line utility used to query LDAP directory services.
-
-### 5.1 Query the RootDSE
-
-RootDSE provides information about the LDAP server and directory configuration.
-
-In an authorised lab, query it as follows:
-
-```bash
-ldapsearch -x -H ldap://<TARGET> -s base -b "" namingContexts defaultNamingContext
-```
-
-This can reveal naming-context information, depending on the server configuration.
-
-### 5.2 Authenticated LDAP query
-
-When authorised credentials are available, perform a query using an approved test account.
+Example:
 
 ```bash
 ldapsearch -x -H ldap://<TARGET> \
--D '<USERNAME>@<DOMAIN>' -W \
--b '<BASE_DN>' '(objectClass=user)' cn sAMAccountName
+-b "" -s base \
+"(objectClass=*)" \
+defaultNamingContext namingContexts dnsHostName
 ```
 
-Explanation:
+Useful attributes may include:
 
-| Option | Purpose |
-|---|---|
-| `-x` | Use simple authentication |
-| `-H` | Specify the LDAP server URI |
-| `-D` | Specify the bind identity |
-| `-W` | Prompt for the password |
-| `-b` | Specify the search base |
-| Filter | Select the objects to query |
+- `defaultNamingContext`
+- `namingContexts`
+- `dnsHostName`
+- `supportedLDAPVersion`
+- `supportedSASLMechanisms`
 
-Use TLS-protected LDAP where required by the environment's security policy. Do not send simple-bind credentials over an untrusted or unencrypted network.
+The information returned depends on the directory server and its configuration.
 
-### 5.3 Query group objects
+## 5. Query Users and Groups
 
-An authorised query can identify group objects:
+If anonymous queries are permitted by the environment, the following examples can be used in a controlled lab to assess the information exposed.
+
+Example user query:
 
 ```bash
 ldapsearch -x -H ldap://<TARGET> \
--D '<USERNAME>@<DOMAIN>' -W \
--b '<BASE_DN>' '(objectClass=group)' cn
+-b "DC=example,DC=com" \
+"(objectClass=user)" \
+sAMAccountName displayName
 ```
 
-Group membership and nested group relationships should be reviewed carefully because they can influence access to organisational resources.
-
-### 5.4 Query computer objects
+Example group query:
 
 ```bash
 ldapsearch -x -H ldap://<TARGET> \
--D '<USERNAME>@<DOMAIN>' -W \
--b '<BASE_DN>' '(objectCategory=computer)' cn
+-b "DC=example,DC=com" \
+"(objectClass=group)" \
+cn description
 ```
 
-Computer objects can help build an inventory of domain-joined systems.
+For authenticated enumeration, use an approved test account and follow the organisation's credential-handling requirements.
 
-**Note:** These examples are templates. Replace placeholders with values from your authorised lab. Query results depend on the account's directory permissions and the server's configuration.
+```bash
+ldapsearch -x -H ldap://<TARGET> \
+-D "<USERNAME>@example.com" -W \
+-b "DC=example,DC=com" \
+"(objectClass=user)" \
+sAMAccountName
+```
 
-## 6. Review Important Attributes
+The `-W` option prompts for a password rather than placing it directly in the command line.
 
-LDAP objects contain attributes that provide information about the object.
+Do not place real passwords in scripts, terminal history or published examples.
 
-| Attribute | Purpose |
+## 6. Important Active Directory Attributes
+
+| Attribute | Description |
 |---|---|
-| `cn` | Common name |
-| `sAMAccountName` | Windows account logon name |
+| `sAMAccountName` | User or computer logon name |
 | `userPrincipalName` | User principal name |
-| `distinguishedName` | Full directory path |
-| `objectClass` | Object type |
-| `memberOf` | Groups an object belongs to |
-| `description` | Administrative description |
-| `operatingSystem` | Operating system information, where populated |
+| `displayName` | Display name |
+| `memberOf` | Groups directly associated with an object |
+| `objectClass` | Object type information |
+| `objectSid` | Security identifier |
+| `servicePrincipalName` | Service principal names associated with an account |
+| `lastLogonTimestamp` | Approximate replicated logon timestamp |
+| `userAccountControl` | Account configuration flags |
+| `description` | Free-text description |
 
-Descriptions and other free-text attributes should be reviewed for accidental disclosure of sensitive information. Do not publish personal information or confidential directory data in a public repository.
+Attribute values must be interpreted carefully. For example, `memberOf` does not necessarily show every effective permission a user has.
 
-## 7. Anonymous and Authenticated Access
+## 7. LDAP Signing, TLS and Channel Binding
 
-LDAP servers may allow different levels of access depending on authentication and directory permissions.
+These are related security controls, but they serve different purposes.
 
-During an assessment, distinguish between:
+### LDAP Signing
 
-- **Anonymous access:** A connection without an authenticated identity.
-- **Authenticated access:** A connection using an approved account.
-- **Authorised read access:** Directory information the account is permitted to query.
-- **Write access:** Permission to modify directory objects or attributes.
+LDAP signing provides integrity and authenticity for applicable SASL sessions that do not use TLS.
 
-Do not assume that an anonymous connection can read the entire directory. Test only the access explicitly allowed by the engagement scope.
+It helps protect LDAP communications against tampering.
 
-## 8. Tools for LDAP and Active Directory Enumeration
+Signing does not provide confidentiality by itself.
 
-| Tool | Purpose |
-|---|---|
-| [ldapsearch](https://linux.die.net/man/1/ldapsearch) | Query LDAP directory services |
-| [enum4linux-ng](https://github.com/cddmp/enum4linux-ng) | Enumerate information from Windows and Samba environments |
-| [windapsearch](https://github.com/ropnop/windapsearch) | LDAP-based Active Directory enumeration |
-| [BloodHound](https://github.com/SpecterOps/BloodHound) | Analyse Active Directory relationships and permissions |
+### TLS and LDAPS
 
-Tool selection should match the assessment scope and the access level provided. Record the exact tool version and relevant options when documenting results.
+TLS protects LDAP traffic in transit.
 
-## 9. Common Security Observations
+Common options include:
 
-### Excessive directory information exposure
+- LDAPS over TCP 636.
+- LDAP with StartTLS, where supported.
 
-**Observation:** Directory queries expose more information than users or applications require.
+TLS helps protect confidentiality and provides transport security.
 
-**Potential impact:** Attackers may use exposed information to understand the organisation's users, systems, and structure.
+### LDAP Channel Binding
 
-**Recommendation:**
-- Review directory read permissions.
-- Restrict unnecessary anonymous access.
-- Avoid storing sensitive information in descriptive attributes.
-- Apply least privilege.
+Channel binding associates authentication with the underlying TLS session.
 
-### Weak LDAP transport protection
+It helps defend against certain relay scenarios involving TLS-protected LDAP connections.
 
-**Observation:** Simple-bind credentials or directory information may be transmitted without appropriate transport protection.
+These three controls should not be treated as interchangeable.
 
-**Potential impact:** Credentials or directory information could be exposed to network interception.
+Microsoft documentation:
 
-**Recommendation:**
-- Enforce appropriate TLS protection.
-- Review LDAP signing and channel-binding requirements where applicable.
-- Monitor LDAP authentication and connection activity.
+- [LDAP Signing Overview](https://learn.microsoft.com/en-us/windows-server/identity/ad-ds/ldap-signing)
+- [LDAP Channel Binding](https://learn.microsoft.com/en-us/windows-server/identity/ad-ds/ldap-channel-binding)
 
-### Excessive group membership
+## 8. Common Security Findings
 
-**Observation:** Users have unnecessary membership in privileged or sensitive groups.
+### Excessive Anonymous Information Disclosure
 
-**Potential impact:** A compromised account may have more access than required.
+An LDAP server may expose directory information to unauthenticated users.
 
-**Recommendation:**
-- Review privileged group membership.
-- Remove unnecessary permissions.
-- Apply role-based access and least privilege.
-- Periodically audit group membership.
+**Risk:** Disclosure of account names, group names, computer information or other directory details.
 
-## 10. Example Assessment Record
+**Recommendation:** Restrict anonymous queries and review directory permissions.
 
-The following is an illustrative example, not a real environment:
+### LDAP Signing Not Required
 
-| Item | Result |
-|---|---|
-| Target | 192.0.2.10 |
-| LDAP port | TCP 389 |
-| Directory domain | corp.example.com |
-| Query method | Authenticated LDAP |
-| Objects reviewed | Users, groups, computers |
-| Observation | Test account could read directory metadata |
-| Next step | Review permissions and determine whether exposure is necessary |
+The directory may accept unsigned LDAP communication in configurations where signing should be enforced.
 
-For your own lab, replace the illustrative values with anonymised evidence from your actual test environment.
+**Risk:** Increased exposure to message tampering and certain adversary-in-the-middle scenarios.
 
-## 11. Practical Workflow
+**Recommendation:** Assess application compatibility and enforce appropriate LDAP signing requirements.
 
-1. Confirm the assessment scope and identify the domain controller candidates.
-2. Identify LDAP and LDAPS services.
-3. Query RootDSE and record naming contexts.
-4. Determine the directory base DN.
-5. Use an approved account to query users, groups, and computers.
-6. Review relevant attributes and permissions.
-7. Identify unnecessary exposure or excessive privileges.
-8. Document evidence, impact, and remediation.
-9. Retest after corrective changes.
+### Insecure LDAP Transport
 
-## 12. References
+Applications may use unencrypted LDAP connections.
 
-- [Microsoft Learn — Active Directory Domain Services](https://learn.microsoft.com/en-us/windows-server/identity/ad-ds/active-directory-domain-services)
-- [Microsoft Learn — LDAP signing](https://learn.microsoft.com/en-us/windows-server/identity/manage-ldap-signing-group-policy)
-- [OpenLDAP — LDAP documentation](https://www.openldap.org/doc/)
-- [ldapsearch manual](https://linux.die.net/man/1/ldapsearch)
-- [BloodHound — SpecterOps](https://github.com/SpecterOps/BloodHound)
+**Risk:** Sensitive directory information or authentication data may be exposed in transit, depending on the authentication method and configuration.
+
+**Recommendation:** Use TLS or another supported secure transport and review application compatibility.
+
+### Inadequate Channel Binding
+
+Channel binding may not be enforced where it is supported and required by the environment.
+
+**Risk:** Increased exposure to certain authentication relay scenarios.
+
+**Recommendation:** Review channel-binding policy and monitor compatibility before enforcement.
+
+## 9. Important Assessment Considerations
+
+- Anonymous access is not automatically a vulnerability; assess what information is exposed and whether it is intended.
+- LDAP signing and encryption are different controls.
+- LDAPS does not automatically mean every application is configured securely.
+- Group membership does not establish complete effective access.
+- Effective access may also depend on nested group membership, delegated permissions, directory ACLs, resource ACLs and other access-control mechanisms.
+- Do not make security conclusions based on a single LDAP query.
+
+## 10. Reporting LDAP Findings
+
+Record:
+
+- LDAP server and port.
+- Authentication method used.
+- Whether anonymous access was available.
+- Information exposed.
+- Signing and TLS configuration.
+- Channel-binding configuration, where assessed.
+- Evidence and business impact.
+- Recommended remediation.
+- Retest result.
+
+Use sanitised evidence and do not publish personal information or directory exports.
+
+## 11. References
+
+- [Microsoft – LDAP Signing Overview](https://learn.microsoft.com/en-us/windows-server/identity/ad-ds/ldap-signing)
+- [Microsoft – LDAP Channel Binding](https://learn.microsoft.com/en-us/windows-server/identity/ad-ds/ldap-channel-binding)
+- [Microsoft – Enable LDAP Signing](https://learn.microsoft.com/en-us/troubleshoot/windows-server/identity/enable-ldap-signing-in-windows-server)
+- [OpenLDAP Documentation](https://www.openldap.org/doc/)
+- [ldapsearch Manual](https://man7.org/linux/man-pages/man1/ldapsearch.1.html)
 
 ---
 
-**Disclaimer:** This material is intended for authorised security assessments and isolated lab environments. Do not query or access directory services without explicit permission.
+**Scope reminder:** Use LDAP queries only against directory services you own or are explicitly authorised to assess. Keep directory exports and account information private.
